@@ -18,8 +18,7 @@ export function validateBirthDate(value: string, today: Date = new Date()): stri
   if (!d) return 'Такой даты не существует — проверьте день и месяц';
   const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   if (d > t) return 'Дата рождения не может быть в будущем';
-  if (d.getFullYear() < MIN_YEAR) return `Год рождения должен быть не раньше ${MIN_YEAR}`;
-  if (calcAge(value, today) > MAX_AGE) return `Возраст не может быть больше ${MAX_AGE} лет`;
+  if (d.getFullYear() < MIN_YEAR || calcAge(value, today) > MAX_AGE) return `Возраст не может быть больше ${MAX_AGE} лет — проверьте год`;
   return null;
 }
 

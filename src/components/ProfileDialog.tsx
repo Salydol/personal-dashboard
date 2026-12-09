@@ -22,13 +22,22 @@ export function ProfileDialog({ initial, firstRun, onSave, onClose, onResetAll }
   const firstInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    firstInput.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && onClose) onClose();
+      // defaultPrevented — Esc уже обработан вложенным элементом (панель выбора даты).
+      if (e.key === 'Escape' && !e.defaultPrevented && onClose) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  // Фокус: при открытии — в первое поле, при закрытии — обратно на кнопку, которая открыла окно.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    firstInput.current?.focus();
+    return () => {
+      if (opener && opener !== document.body && document.contains(opener)) setTimeout(() => opener.focus(), 0);
+    };
+  }, []);
 
   const dateError = validateBirthDate(birthDate);
   const showDateError = (touchedDate || submitted) && dateError;
@@ -86,7 +95,7 @@ export function ProfileDialog({ initial, firstRun, onSave, onClose, onResetAll }
               {showDateError
                 ? dateError
                 : age != null && sign
-                  ? <>Вам <b>{age} {plural(age, ['год', 'года', 'лет'])}</b>, знак зодиака — <b>{sign.symbol} {sign.name}</b> ({sign.range})</>
+                  ? <>Вам <b>{age === 0 ? 'меньше года' : `${age} ${plural(age, ['год', 'года', 'лет'])}`}</b>, знак зодиака — <b>{sign.symbol} {sign.name}</b> ({sign.range})</>
                   : 'Наберите цифры (например, 30071992) или нажмите «Выбрать»: год → месяц → день'}
             </span>
           </div>

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { MONTHS_NOM, WEEKDAYS_SHORT, monthGrid, parseISODate, todayISO } from '../lib/date.ts';
-import { MIN_YEAR } from '../lib/profile.ts';
+import { MAX_AGE } from '../lib/profile.ts';
 
 /**
  * Ввод даты рождения двумя способами:
@@ -33,7 +33,28 @@ function formatDigits(digits: string): string {
   return `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4)}`;
 }
 
-function textToValue(text: string): string {
+/** Разбор вставленной даты в разных форматах: 30.07.1992, 30.7.1992, 30/07/1992, 1992-07-30. */
+export function parseLooseDate(raw: string): string | null {
+  const t = raw.trim();
+  let m = /^(\d{4})[-./ ](\d{1,2})[-./ ](\d{1,2})$/.exec(t);
+  if (m) return `${pad(Number(m[3]))}.${pad(Number(m[2]))}.${m[1]}`;
+  m = /^(\d{1,2})[-./ ](\d{1,2})[-./ ](\d{4})$/.exec(t);
+  if (m) return `${pad(Number(m[1]))}.${pad(Number(m[2]))}.${m[3]}`;
+  return null;
+}
+
+/** Позиция в отформатированной строке сразу после n-й цифры. */
+function caretAfterDigits(formatted: string, n: number): number {
+  if (n <= 0) return 0;
+  let seen = 0;
+  for (let i = 0; i < formatted.length; i++) {
+    if (/\d/.test(formatted[i])) seen++;
+    if (seen === n) return i + 1;
+  }
+  return formatted.length;
+}
+
+export function textToValue(text: string): string {
   const digits = text.replace(/\D/g, '');
   if (!digits) return '';
   if (digits.length < 8) return 'incomplete';
@@ -50,13 +71,14 @@ export function BirthDateInput({ id, value, onChange, onBlur, invalid, described
   const today = todayISO();
   const maxYear = Number(today.slice(0, 4));
 
+  const minYear = maxYear - MAX_AGE; // раньше этого года дата всё равно не пройдёт проверку
   const selected = parseISODate(value);
   const [view, setView] = useState<View>('years');
   const [year, setYear] = useState<number>(selected?.getFullYear() ?? maxYear - 25);
   const [month, setMonth] = useState<number>(selected?.getMonth() ?? 0);
   const [pageStart, setPageStart] = useState(() => {
     const y = selected?.getFullYear() ?? maxYear - 25;
-    return y - ((y - MIN_YEAR) % YEARS_PAGE);
+    return y - ((y - (maxYear - MAX_AGE)) % YEARS_PAGE);
   });
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -75,45 +97,96 @@ export function BirthDateInput({ id, value, onChange, onBlur, invalid, described
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
-  const onText = (e: ChangeEvent<HTMLInputElement>) => {
-    let digits = e.target.value.replace(/\D/g, '');
-    // Если стёрли точку — стираем и цифру перед ней, иначе точка «возвращалась» бы обратно.
-    const prevDigits = text.replace(/\D/g, '');
-    if (e.target.value.length < text.length && digits === prevDigits) digits = digits.slice(0, -1);
-    const next = formatDigits(digits);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const pendingCaret = useRef<number | null>(null);
+
+  // После переформатирования возвращаем курсор туда, где пользователь печатал, а не в конец.
+  useLayoutEffect(() => {
+    if (pendingCaret.current != null && inputRef.current && document.activeElement === inputRef.current) {
+      inputRef.current.setSelectionRange(pendingCaret.current, pendingCaret.current);
+    }
+    pendingCaret.current = null;
+  }, [text]);
+
+  const commit = (next: string, caret: number | null) => {
+    pendingCaret.current = caret;
     setText(next);
     onChange(textToValue(next));
+  };
+
+  const onText = (e: ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    const caret = e.target.selectionStart ?? raw.length;
+    let digits = raw.replace(/\D/g, '');
+    let digitsBefore = raw.slice(0, caret).replace(/\D/g, '').length;
+    // Стёрли точку: удаляем цифру перед ней — иначе точка «возвращалась» бы и ничего не происходило.
+    if (raw.length < text.length && digits === text.replace(/\D/g, '')) {
+      const forward = (e.nativeEvent as InputEvent).inputType === 'deleteContentForward';
+      if (forward) digits = digits.slice(0, digitsBefore) + digits.slice(digitsBefore + 1);
+      else if (digitsBefore > 0) {
+        digits = digits.slice(0, digitsBefore - 1) + digits.slice(digitsBefore);
+        digitsBefore -= 1;
+      }
+    }
+    const next = formatDigits(digits);
+    let pos = caretAfterDigits(next, Math.min(digitsBefore, 8));
+    // При наборе курсор перескакивает через автоматически поставленную точку.
+    if (raw.length > text.length && next[pos] === '.') pos += 1;
+    commit(next, pos);
+  };
+
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const parsed = parseLooseDate(e.clipboardData.getData('text'));
+    if (parsed) {
+      e.preventDefault();
+      commit(parsed, parsed.length);
+    }
   };
 
   const openPicker = () => {
     const y = selected?.getFullYear() ?? maxYear - 25;
     setYear(y);
     setMonth(selected?.getMonth() ?? 0);
-    setPageStart(y - ((y - MIN_YEAR) % YEARS_PAGE));
+    setPageStart(y - ((y - minYear) % YEARS_PAGE));
     setView(selected ? 'days' : 'years');
     setOpen((o) => !o);
   };
+
+  // При открытии переносим фокус в панель — на выбранную ячейку или первую доступную.
+  useEffect(() => {
+    if (!open) return;
+    const el = panelRef.current?.querySelector<HTMLButtonElement>('.bdi__cell.is-selected:not(:disabled)')
+      ?? panelRef.current?.querySelector<HTMLButtonElement>('.bdi__cell:not(:disabled)');
+    el?.focus();
+  }, [open, view]);
 
   const pickDay = (iso: string) => {
     setText(isoToText(iso));
     onChange(iso);
     setOpen(false);
     onBlur?.();
+    inputRef.current?.focus();
   };
 
-  const onPanelKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
+  // Esc при открытой панели закрывает только её (обработчик на всём блоке, включая кнопку «Выбрать»).
+  const onWrapKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && open) {
+      e.preventDefault();
       e.stopPropagation(); // не закрывать всё окно профиля
       setOpen(false);
+      toggleRef.current?.focus();
     }
   };
 
   const years = Array.from({ length: YEARS_PAGE }, (_, i) => pageStart + i);
 
   return (
-    <div className="bdi" ref={wrap}>
+    <div className="bdi" ref={wrap} onKeyDown={onWrapKey}>
       <div className={`bdi__field ${invalid ? 'is-invalid' : ''}`}>
         <input
+          ref={inputRef}
           id={id}
           className="bdi__input"
           type="text"
@@ -122,22 +195,22 @@ export function BirthDateInput({ id, value, onChange, onBlur, invalid, described
           placeholder="ДД.ММ.ГГГГ"
           value={text}
           onChange={onText}
+          onPaste={onPaste}
           onBlur={onBlur}
           aria-invalid={invalid}
           aria-describedby={describedBy}
-          maxLength={10}
         />
-        <button type="button" className="bdi__toggle" onClick={openPicker} aria-expanded={open} aria-label="Выбрать дату в календаре">
+        <button ref={toggleRef} type="button" className="bdi__toggle" onClick={openPicker} aria-expanded={open} aria-label="Выбрать дату в календаре">
           📅 <span>Выбрать</span>
         </button>
       </div>
 
       {open && (
-        <div className="bdi__panel" role="dialog" aria-label="Выбор даты рождения" onKeyDown={onPanelKey}>
+        <div className="bdi__panel" role="dialog" aria-label="Выбор даты рождения" ref={panelRef}>
           <div className="bdi__head">
             {view === 'years' && (
               <>
-                <button type="button" className="btn btn--icon" onClick={() => setPageStart((p) => Math.max(MIN_YEAR, p - YEARS_PAGE))} disabled={pageStart <= MIN_YEAR} aria-label="Раньше">‹</button>
+                <button type="button" className="btn btn--icon" onClick={() => setPageStart((p) => Math.max(minYear, p - YEARS_PAGE))} disabled={pageStart <= minYear} aria-label="Раньше">‹</button>
                 <span className="bdi__title">{pageStart} — {Math.min(pageStart + YEARS_PAGE - 1, maxYear)}</span>
                 <button type="button" className="btn btn--icon" onClick={() => setPageStart((p) => p + YEARS_PAGE)} disabled={pageStart + YEARS_PAGE > maxYear} aria-label="Позже">›</button>
               </>
@@ -155,12 +228,12 @@ export function BirthDateInput({ id, value, onChange, onBlur, invalid, described
                   type="button"
                   className="btn btn--icon"
                   aria-label="Предыдущий месяц"
-                  disabled={year === MIN_YEAR && month === 0}
+                  disabled={year <= minYear && month === 0}
                   onClick={() => (month === 0 ? (setMonth(11), setYear((y) => y - 1)) : setMonth((m) => m - 1))}
                 >‹</button>
                 <span className="bdi__title">
                   <button type="button" className="bdi__crumb" onClick={() => setView('months')}>{MONTHS_NOM[month]}</button>{' '}
-                  <button type="button" className="bdi__crumb" onClick={() => { setPageStart(year - ((year - MIN_YEAR) % YEARS_PAGE)); setView('years'); }}>{year} ▾</button>
+                  <button type="button" className="bdi__crumb" onClick={() => { setPageStart(year - ((year - minYear) % YEARS_PAGE)); setView('years'); }}>{year} ▾</button>
                 </span>
                 <button
                   type="button"
@@ -183,7 +256,7 @@ export function BirthDateInput({ id, value, onChange, onBlur, invalid, described
                 <button
                   type="button"
                   key={y}
-                  disabled={y > maxYear}
+                  disabled={y > maxYear || y < minYear}
                   className={`bdi__cell ${selected?.getFullYear() === y ? 'is-selected' : ''}`}
                   onClick={() => { setYear(y); setView('months'); }}
                 >

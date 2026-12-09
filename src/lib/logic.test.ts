@@ -17,7 +17,9 @@ describe('профиль', () => {
     expect(validateBirthDate('', TODAY)).toMatch(/Укажите/);
     expect(validateBirthDate('2001-02-30', TODAY)).toMatch(/не существует/);
     expect(validateBirthDate('2027-01-01', TODAY)).toMatch(/будущем/);
-    expect(validateBirthDate('1899-12-31', TODAY)).toMatch(/1900/);
+    expect(validateBirthDate('1899-12-31', TODAY)).toMatch(/120/);
+    expect(validateBirthDate('1905-12-09', TODAY)).toMatch(/120/);
+    expect(validateBirthDate('1906-12-09', TODAY)).toBeNull();
     expect(validateBirthDate('1990-05-15', TODAY)).toBeNull();
     expect(validateBirthDate('2026-12-09', TODAY)).toBeNull();
   });

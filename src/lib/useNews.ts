@@ -40,7 +40,7 @@ export function useNews() {
           status: s.data ? 'ready' : 'error',
           // Сохраняем статусы источников из свежего ответа, чтобы было видно, что именно недоступно.
           data: s.data ? { ...s.data, sources: data.sources } : { ...data },
-          error: 'Все источники новостей сейчас недоступны.',
+          error: `Ни одна из лент не ответила (попытка в ${new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}).`,
           stale: !!s.data,
           refreshing: false,
         }));

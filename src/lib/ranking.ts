@@ -21,7 +21,7 @@ export const WEIGHTS = {
   topicRank: [1, 0.5, 0.25],
   freshMax: 1,
   freshHalfLifeHours: 12,
-  keywordCap: 1,
+  keywordCap: 0.6,
   diversityPenalty: 0.15,
 };
 
@@ -49,6 +49,11 @@ export interface RankContext {
   agePrior: Partial<Record<TopicId, number>> | null;
   ageLabel?: string;
   now: Date;
+  /**
+   * Новости, которые пользователь уже отметил. Для них не учитываются «выученные слова»:
+   * иначе отмеченная статья совпадает сама с собой по всем словам и навсегда застревает наверху.
+   */
+  votedIds?: Set<string>;
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -73,6 +78,7 @@ export function scoreItem(item: NewsItem, matches: TopicMatch[], ctx: RankContex
   if (useAdaptation) {
     const src = ctx.params.source[item.sourceId] ?? 0;
     if (src) f.push({ kind: 'source', label: `Ваши отметки по источнику ${item.sourceName}`, value: src });
+    const skipWords = ctx.votedIds?.has(item.id) ?? false;
     const seen = new Set<string>();
     let kw = 0;
     const words: string[] = [];
@@ -86,7 +92,7 @@ export function scoreItem(item: NewsItem, matches: TopicMatch[], ctx: RankContex
         words.push(w);
       }
     }
-    if (kw) {
+    if (kw && !skipWords) {
       kw = Math.max(-WEIGHTS.keywordCap, Math.min(WEIGHTS.keywordCap, kw));
       f.push({ kind: 'keywords', label: `Похожие слова из отмеченных: ${words.slice(0, 3).join(', ')}`, value: kw });
     }

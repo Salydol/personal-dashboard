@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { MONTHS_NOM, WEEKDAYS_SHORT, formatDayShort, monthGrid, parseISODate, type ISODate } from '../lib/date.ts';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { MONTHS_NOM, WEEKDAYS_SHORT, addDays, formatDayShort, monthGrid, parseISODate, type ISODate } from '../lib/date.ts';
 import { dayCompletion, type Habit, type HabitLog } from '../lib/habits.ts';
 import type { DayFun } from '../lib/fun.ts';
 import { Tile } from './Tile.tsx';
@@ -30,6 +30,24 @@ export function CalendarTile({ area, selected, today, onSelect, habits, log, fun
   };
 
   const weeks = monthGrid(view.y, view.m);
+
+  // Клавиатура: в календаре одна остановка Tab, по дням — стрелками (←→ день, ↑↓ неделя), Home/End — к сегодня.
+  const focusAfter = useRef(false);
+  const onDayKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key as string];
+    if (delta == null && e.key !== 'Home') return;
+    e.preventDefault();
+    focusAfter.current = true;
+    onSelect(e.key === 'Home' ? today : addDays(selected, delta!));
+  };
+  useEffect(() => {
+    if (!focusAfter.current) return;
+    // При переходе в другой месяц кнопка появится только после смены view — ждём её.
+    const btn = document.querySelector<HTMLButtonElement>(`.cal__day[data-day="${selected}"]`);
+    if (!btn) return;
+    focusAfter.current = false;
+    btn.focus();
+  }, [selected, view]);
 
   return (
     <Tile
@@ -68,7 +86,15 @@ export function CalendarTile({ area, selected, today, onSelect, habits, log, fun
                 }${hasCard ? ', вытянута карта Таро' : ''}`;
                 return (
                   <td key={di}>
-                    <button className={cls} onClick={() => onSelect(day)} aria-label={label} aria-pressed={day === selected}>
+                    <button
+                      className={cls}
+                      onClick={() => onSelect(day)}
+                      onKeyDown={onDayKey}
+                      data-day={day}
+                      tabIndex={day === selected ? 0 : -1}
+                      aria-label={label}
+                      aria-pressed={day === selected}
+                    >
                       <span className="cal__num">{Number(day.slice(8))}</span>
                       <span className="cal__marks" aria-hidden>
                         {done && <span className={`cal__dot ${full ? 'cal__dot--full' : ''}`} style={{ opacity: full ? 1 : 0.35 + 0.65 * ratio! }} />}

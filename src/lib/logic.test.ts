@@ -150,8 +150,8 @@ describe('адаптация и ранжирование', () => {
   it('«интересно» поднимает тему, «не интересно» опускает; повторный клик снимает', () => {
     let s = initialAdaptState();
     s = toggleVote(s, signal(sport, 'like'));
-    expect(s.params.topic.sport).toBeCloseTo(0.3);
-    expect(s.params.source.championat).toBeCloseTo(0.2);
+    expect(s.params.topic.sport).toBeCloseTo(0.2);
+    expect(s.params.source.championat).toBeCloseTo(0.15);
     const ranked = rankNews([tech, sport2], { ...ctx, params: s.params });
     const sp = ranked.find((x) => x.item.id === 'c')!;
     expect(sp.factors.some((f) => f.kind === 'learned-topic')).toBe(true);
@@ -168,6 +168,15 @@ describe('адаптация и ранжирование', () => {
     const r = rankNews([tech, sport2], { ...ctx, params: s.params });
     expect(r[0].item.id).toBe('c');
     expect(r[0].baselineRank).toBe(2);
+  });
+
+  it('отмеченная статья не получает бонус за совпадение со своими же словами', () => {
+    let s = initialAdaptState();
+    s = toggleVote(s, signal(tech, 'like'));
+    const withSelf = rankNews([tech], { ...ctx, params: s.params });
+    const voted = rankNews([tech], { ...ctx, params: s.params, votedIds: new Set([tech.id]) });
+    expect(withSelf[0].factors.some((f) => f.kind === 'keywords')).toBe(true);
+    expect(voted[0].factors.some((f) => f.kind === 'keywords')).toBe(false);
   });
 
   it('открытие учитывается один раз; журнал интересов; восстановление из хранилища', () => {

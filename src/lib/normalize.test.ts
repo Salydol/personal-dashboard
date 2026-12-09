@@ -30,7 +30,7 @@ describe('устойчивость к испорченному localStorage (н�
       interestLog: [{ ts: 1, added: ['bogus'], removed: [] }],
     });
     expect(Object.keys(s.votes)).toEqual(['a']);
-    expect(s.params.topic.tech).toBeCloseTo(0.3);
+    expect(s.params.topic.tech).toBeCloseTo(0.2);
     expect(s.interestLog).toEqual([]);
     expect(normalizeAdaptState(null)).toEqual(initialAdaptState());
   });

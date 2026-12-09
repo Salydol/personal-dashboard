@@ -80,7 +80,8 @@ export function NewsTile({ area, news, ranked, profile, adapt, onVote, onOpen, o
 
   const subtitle = data ? (
     <>
-      {news.stale ? 'Сохранённая подборка' : 'Обновлено'} {fetchedLabel(data.fetchedAt)} · {okSources.length} из {data.sources.length}{' '}
+      {okSources.length === 0 && data.items.length === 0 ? 'Не удалось загрузить' : news.stale ? 'Сохранённая подборка' : 'Обновлено'}{' '}
+      {data.items.length > 0 && fetchedLabel(data.fetchedAt)} · {okSources.length} из {data.sources.length}{' '}
       {plural(data.sources.length, ['источник', 'источника', 'источников'])}
     </>
   ) : (
@@ -127,7 +128,7 @@ export function NewsTile({ area, news, ranked, profile, adapt, onVote, onOpen, o
           <div className="story__reason">
             <span>💡 {mainReason(r)}</span>
             {moved >= 2 && <span className="moved moved--up" title="Сравнение с порядком без учёта ваших отметок">↑ на {moved} {plural(moved, ['позицию', 'позиции', 'позиций'])} по вашим отметкам</span>}
-            {moved <= -2 && <span className="moved moved--down" title="Сравнение с порядком без учёта ваших отметок">↓ на {-moved} по вашим отметкам</span>}
+            {moved <= -2 && <span className="moved moved--down" title="Сравнение с порядком без учёта ваших отметок">↓ на {-moved} {plural(-moved, ['позицию', 'позиции', 'позиций'])} по вашим отметкам</span>}
           </div>
           <div className="story__actions">
             <button className={`vote ${vote === 'like' ? 'vote--on-like' : ''}`} aria-pressed={vote === 'like'} onClick={() => onVote(toSignal(r, 'like'))}>
@@ -217,10 +218,10 @@ export function NewsTile({ area, news, ranked, profile, adapt, onVote, onOpen, o
         <div className="influence">
           <span className="influence__label">На порядок влияют:</span>
           <button className="pill pill--btn" onClick={onEditInterests} title="Изменить интересы">
-            ⭐ интересы: {profile.interests.map((i) => TOPIC_BY_ID[i].emoji).join(' ')} ✎
+            ⭐ интересы: {profile.interests.map((i) => TOPIC_BY_ID[i].label).join(', ')} ✎
           </button>
           {(likes > 0 || dislikes > 0) && <span className="pill">👍 {likes} · 👎 {dislikes} отметок</span>}
-          {Object.keys(adapt.opens).length > 0 && <span className="pill">👁 {Object.keys(adapt.opens).length} прочитано</span>}
+          {Object.keys(adapt.opens).length > 0 && <span className="pill" title="Открытие новости — слабый сигнал интереса">👁 {Object.keys(adapt.opens).length} открыто</span>}
           <span className="pill">🕒 свежесть</span>
           <span className="pill">🔀 разнообразие источников</span>
           <button

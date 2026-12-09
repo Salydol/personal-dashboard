@@ -48,7 +48,8 @@ export function HabitsTile({ area, day, today, habits, log, setHabits, setLog, o
   };
 
   const remove = (h: Habit) => {
-    const snapshot = log; // история этой привычки — для «Вернуть»
+    const snapshot = log;
+    const index = habits.findIndex((x) => x.id === h.id); // история этой привычки — для «Вернуть»
     setLog((l) => removeHabitFromLog(l, h.id));
     setHabits((list) => list.filter((x) => x.id !== h.id));
     pushToast({
@@ -56,7 +57,18 @@ export function HabitsTile({ area, day, today, habits, log, setHabits, setLog, o
       action: {
         label: 'Вернуть',
         run: () => {
-          setHabits((list) => (list.some((x) => x.id === h.id) ? list : [...list, h]));
+          // Не создаём дубль, если за это время добавили привычку с тем же названием; возвращаем на прежнее место.
+          let restored = true;
+          setHabits((list) => {
+            if (list.some((x) => x.id === h.id || x.name.trim().toLowerCase() === h.name.trim().toLowerCase())) {
+              restored = false;
+              return list;
+            }
+            const next = [...list];
+            next.splice(Math.min(index, next.length), 0, h);
+            return next;
+          });
+          if (!restored) return;
           setLog((l) => {
             const merged = { ...l };
             for (const [d, ids] of Object.entries(snapshot)) if (ids.includes(h.id)) merged[d] = [...new Set([...(merged[d] ?? []), h.id])];
@@ -117,7 +129,7 @@ export function HabitsTile({ area, day, today, habits, log, setHabits, setLog, o
                     <span aria-hidden>{h.emoji}</span> {h.name}
                   </div>
                   <div className="habit__meta">
-                    {s > 0 ? <span className="streak">🔥 {s} {plural(s, ['день', 'дня', 'дней'])} подряд</span> : <span className="muted">серии пока нет</span>}
+                    {s > 0 ? <span className="streak">🔥 {s} {plural(s, ['день', 'дня', 'дней'])} подряд{!isFuture && day !== today ? ' на эту дату' : ''}</span> : <span className="muted">серии пока нет</span>}
                     <span className="muted"> · {total30} за 30 дней</span>
                   </div>
                   <div className="habit__history" aria-label={`История за ${HISTORY_DAYS} дней`}>
@@ -128,6 +140,7 @@ export function HabitsTile({ area, day, today, habits, log, setHabits, setLog, o
                           key={d}
                           className={`hist ${ok ? 'hist--ok' : ''} ${d === day ? 'hist--sel' : ''}`}
                           onClick={() => onSelectDay(d)}
+                          tabIndex={-1}
                           title={`${formatDayShort(d)}: ${ok ? 'выполнено' : 'нет отметки'}`}
                           aria-label={`${formatDayShort(d)}: ${ok ? 'выполнено' : 'нет отметки'}. Открыть этот день`}
                         />

@@ -72,8 +72,9 @@ export default function App() {
       agePrior: settings.useAgePrior && prior ? prior.weights : null,
       ageLabel: prior?.group,
       now,
+      votedIds: new Set(Object.keys(adapt.votes)),
     });
-  }, [news.data, profile, adapt.params, settings.useAgePrior, prior, now]);
+  }, [news.data, profile, adapt.params, adapt.votes, settings.useAgePrior, prior, now]);
 
   const saveProfile = (p: Profile) => {
     const before = profile?.interests ?? [];

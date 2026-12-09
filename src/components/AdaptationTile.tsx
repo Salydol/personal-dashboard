@@ -24,6 +24,8 @@ const KIND_LABEL = { like: '👍 Интересно', dislike: '👎 Не инт
 
 export function AdaptationTile({ area, profile, adapt, ranked, prior, settings, setSettings, onEditInterests, onReset }: Props) {
   const [confirm, setConfirm] = useState(false);
+  // Компактный режим по умолчанию: 5 главных тем и 2 последних сигнала — панель не вытесняет ленту вниз.
+  const [expanded, setExpanded] = useState(false);
   const p = adapt.params;
   const interests = profile?.interests ?? [];
 
@@ -92,7 +94,7 @@ export function AdaptationTile({ area, profile, adapt, ranked, prior, settings, 
 
       <h3 className="section-title">Вес тем</h3>
       <ul className="weights">
-        {rows.map((r) => (
+        {(expanded ? rows : rows.slice(0, 5)).map((r) => (
           <li key={r.t.id} title={`база ${r.base.toFixed(2)} ${r.learned ? `, отметки ${fmt(r.learned)}` : ''}${r.age ? `, возраст ${fmt(r.age)}` : ''}`}>
             <span className="weights__label">
               {r.t.emoji} {r.t.label} {r.mine && <span className="star" title="Ваш интерес">⭐</span>}
@@ -115,7 +117,7 @@ export function AdaptationTile({ area, profile, adapt, ranked, prior, settings, 
         {settings.useAgePrior && <span><span className="seg seg--age legend__sw" /> возраст</span>}
       </div>
 
-      {(sources.length > 0 || keywords.length > 0) && (
+      {expanded && (sources.length > 0 || keywords.length > 0) && (
         <>
           <h3 className="section-title">Выучено из отметок</h3>
           {sources.length > 0 && (
@@ -143,7 +145,7 @@ export function AdaptationTile({ area, profile, adapt, ranked, prior, settings, 
         <>
           <h3 className="section-title">Последние сигналы</h3>
           <ul className="log">
-            {log.map((e, i) => (
+            {(expanded ? log : log.slice(0, 2)).map((e, i) => (
               <li key={i}>
                 <div><span className="muted small">{formatTime(e.ts)}</span> {e.text}</div>
                 <div className="log__fx">{e.effects}</div>
@@ -152,6 +154,10 @@ export function AdaptationTile({ area, profile, adapt, ranked, prior, settings, 
           </ul>
         </>
       )}
+
+      <button className="btn btn--link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+        {expanded ? 'Свернуть' : `Подробнее: все ${rows.length} тем, выученные источники и слова, журнал сигналов`}
+      </button>
 
       <label className="toggle">
         <input type="checkbox" checked={settings.useAgePrior} onChange={(e) => setSettings((s) => ({ ...s, useAgePrior: e.target.checked }))} />

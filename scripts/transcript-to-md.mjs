@@ -10,7 +10,10 @@ const lines = fs.readFileSync(input, 'utf8').split('\n').filter(Boolean).map((l)
 // Имена почтовых ящиков, встречающиеся в экспорте, скрываются и без «@домена» (например, в командах поиска).
 const raw = fs.readFileSync(input, 'utf8');
 const mailboxes = [...new Set([...raw.matchAll(/([\w.+-]{3,})@[\w-]+\.[a-z]{2,}/gi)].map((m) => m[1]))]
-  .filter((n) => !/^(noreply|no-reply|git|example)$/i.test(n));
+  .filter((n) => !/^(noreply|no-reply|git|example)$/i.test(n))
+  .flatMap((n) => [n, n.replace(/\d+$/, '')]) // и имя без цифр в конце — оно тоже встречается в командах
+  .filter((n) => n.length >= 5)
+  .sort((a, b) => b.length - a.length);
 const redact = (s) =>
   mailboxes.reduce((t, n) => t.split(n).join('[скрыто]'), String(s))
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email скрыт]')
@@ -82,7 +85,7 @@ for (const x of lines) {
           out.push('---', '', `## 🧪 Отчёт агента-тестировщика ${time(x.timestamp)}`, '', '<details><summary>показать отчёт</summary>', '', redact(text.replace(/<\/?agent-message[^>]*>/g, '').replace(/^\s{2}/gm, '')), '', '</details>', '');
           continue;
         }
-        if (/^<task-notification>/.test(text) || /^\[SYSTEM NOTIFICATION/.test(text)) continue;
+        if (text === 'Tool loaded.' || /^<task-notification>/.test(text) || /^\[SYSTEM NOTIFICATION/.test(text)) continue;
         turn++;
         out.push('---', '', `## 👤 Пользователь · сообщение ${turn} · ${time(x.timestamp)}`, '', redact(text), '');
       } else if (part.type === 'image') {

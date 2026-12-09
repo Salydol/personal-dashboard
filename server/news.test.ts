@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanText, parseFeed, SOURCES } from './news.ts';
+import { applySimulatedFailures, cleanText, parseFeed, SOURCES } from './news.ts';
 
 const src = SOURCES[0];
 
@@ -24,5 +24,21 @@ describe('разбор RSS', () => {
   it('чистит экранированный HTML и обрезает длинный текст', () => {
     expect(cleanText('&lt;div&gt;Привет &amp;laquo;мир&amp;raquo;&lt;/div&gt;')).toBe('Привет «мир»');
     expect(cleanText('слово '.repeat(100), 30).endsWith('…')).toBe(true);
+  });
+});
+
+
+describe('имитация недоступности (найдено в ревью: обход кэша)', () => {
+  const data = {
+    fetchedAt: '', fromCache: true,
+    sources: SOURCES.slice(0, 2).map((s) => ({ id: s.id, name: s.name, homepage: s.homepage, ok: true, count: 1 })),
+    items: SOURCES.slice(0, 2).map((s) => ({ id: s.id, title: 't', link: 'https://e.com', summary: '', sourceId: s.id, sourceName: s.name, sourceTopic: null, categories: [], publishedAt: null, image: null })),
+  };
+  it('накладывается на готовый ответ, неизвестные id ничего не меняют', () => {
+    expect(applySimulatedFailures(data, new Set(['zzz']))).toBe(data);
+    const r = applySimulatedFailures(data, new Set([SOURCES[0].id]));
+    expect(r.sources[0].ok).toBe(false);
+    expect(r.items.map((i) => i.sourceId)).toEqual([SOURCES[1].id]);
+    expect(applySimulatedFailures(data, new Set(['all'])).items).toEqual([]);
   });
 });

@@ -165,11 +165,50 @@ export function resetAdaptation(): AdaptState {
 export function normalizeAdaptState(raw: unknown): AdaptState {
   if (!raw || typeof raw !== 'object' || (raw as AdaptState).version !== 1) return initialAdaptState();
   const s = raw as AdaptState;
+  const cleanBag = (bag: unknown, kinds: SignalKind[]): Record<string, Signal> => {
+    const out: Record<string, Signal> = {};
+    if (!bag || typeof bag !== 'object') return out;
+    for (const [id, sig] of Object.entries(bag as Record<string, unknown>)) {
+      const c = cleanSignal(sig);
+      if (c && kinds.includes(c.kind) && c.articleId === id) out[id] = c;
+    }
+    return out;
+  };
   return withParams({
     version: 1,
-    votes: s.votes && typeof s.votes === 'object' ? s.votes : {},
-    opens: s.opens && typeof s.opens === 'object' ? s.opens : {},
-    interestLog: Array.isArray(s.interestLog) ? s.interestLog : [],
+    votes: cleanBag(s.votes, ['like', 'dislike']),
+    opens: cleanBag(s.opens, ['open']),
+    interestLog: Array.isArray(s.interestLog)
+      ? s.interestLog.filter(
+          (c) => c && typeof c.ts === 'number' && Array.isArray(c.added) && Array.isArray(c.removed) &&
+            [...c.added, ...c.removed].every((t) => TOPIC_IDS.has(t)),
+        )
+      : [],
     params: EMPTY_PARAMS,
   });
+}
+
+const TOPIC_IDS = new Set<string>(['tech', 'science', 'economy', 'world', 'society', 'sport', 'culture', 'health', 'travel', 'auto']);
+
+/** Проверка одного сигнала из хранилища; null — если он повреждён. */
+function cleanSignal(raw: unknown): Signal | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  if (typeof s.articleId !== 'string' || typeof s.sourceId !== 'string' || typeof s.ts !== 'number') return null;
+  if (s.kind !== 'like' && s.kind !== 'dislike' && s.kind !== 'open') return null;
+  if (!Array.isArray(s.topics) || !Array.isArray(s.keywords)) return null;
+  const topics = s.topics
+    .filter((t): t is { id: TopicId; strength: number } =>
+      !!t && typeof t === 'object' && TOPIC_IDS.has((t as { id: string }).id) && typeof (t as { strength: unknown }).strength === 'number')
+    .map((t) => ({ id: t.id, strength: Math.max(0, Math.min(1, t.strength)) }));
+  return {
+    articleId: s.articleId,
+    title: typeof s.title === 'string' ? s.title : '',
+    sourceId: s.sourceId,
+    sourceName: typeof s.sourceName === 'string' ? s.sourceName : s.sourceId,
+    topics,
+    keywords: s.keywords.filter((k): k is string => typeof k === 'string').slice(0, RULES.maxKeywordsPerSignal),
+    kind: s.kind,
+    ts: s.ts,
+  };
 }

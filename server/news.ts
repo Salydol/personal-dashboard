@@ -137,7 +137,8 @@ export function parseFeed(xml: string, src: FeedSource): NewsItem[] {
 
     const dateRaw = txt(it.pubDate) || txt(it.published) || txt(it.updated) || txt(it['dc:date']);
     const d = dateRaw ? new Date(dateRaw) : null;
-    const publishedAt = d && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
+    // Даты «из будущего» (ошибка часового пояса в ленте) приводим к текущему моменту.
+    const publishedAt = d && !Number.isNaN(d.getTime()) ? new Date(Math.min(d.getTime(), Date.now())).toISOString() : null;
 
     const categories = arr(it.category as unknown).map((c) => cleanText(txt(c), 60)).filter(Boolean);
 
@@ -157,11 +158,10 @@ export function parseFeed(xml: string, src: FeedSource): NewsItem[] {
   return out;
 }
 
-async function fetchSource(src: FeedSource, simulateFail: boolean): Promise<{ status: SourceStatus; items: NewsItem[] }> {
+const MAX_FEED_BYTES = 3 * 1024 * 1024;
+
+async function fetchSource(src: FeedSource): Promise<{ status: SourceStatus; items: NewsItem[] }> {
   const base = { id: src.id, name: src.name, homepage: src.homepage };
-  if (simulateFail) {
-    return { status: { ...base, ok: false, count: 0, error: 'Имитация недоступности (simulateFail)' }, items: [] };
-  }
   try {
     const res = await fetch(src.url, {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -169,7 +169,10 @@ async function fetchSource(src: FeedSource, simulateFail: boolean): Promise<{ st
       redirect: 'follow',
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    // Защита от гигантских ответов: лента больше 3 МБ не разбирается.
+    if (Number(res.headers.get('content-length') ?? 0) > MAX_FEED_BYTES) throw new Error('Лента слишком большая');
     const xml = await res.text();
+    if (xml.length > MAX_FEED_BYTES) throw new Error('Лента слишком большая');
     const items = parseFeed(xml, src);
     if (items.length === 0) throw new Error('Лента пуста или не распознана');
     return { status: { ...base, ok: true, count: items.length }, items };
@@ -184,8 +187,8 @@ function normTitle(t: string): string {
   return t.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, ' ').trim();
 }
 
-export async function fetchAllNews(simulateFail: Set<string> = new Set()): Promise<NewsResponse> {
-  const results = await Promise.all(SOURCES.map((s) => fetchSource(s, simulateFail.has('all') || simulateFail.has(s.id))));
+export async function fetchAllNews(): Promise<NewsResponse> {
+  const results = await Promise.all(SOURCES.map((s) => fetchSource(s)));
   const seenIds = new Set<string>();
   const seenTitles = new Set<string>();
   const items: NewsItem[] = [];
@@ -201,20 +204,49 @@ export async function fetchAllNews(simulateFail: Set<string> = new Set()): Promi
   return { fetchedAt: new Date().toISOString(), fromCache: false, sources: results.map((r) => r.status), items };
 }
 
+/**
+ * Имитация недоступности для проверки интерфейса. Применяется ПОВЕРХ обычного (кэшированного) ответа,
+ * поэтому параметр не позволяет обойти кэш и заставить сервер заново опрашивать все ленты.
+ */
+export function applySimulatedFailures(data: NewsResponse, simulateFail: Set<string>): NewsResponse {
+  const all = simulateFail.has('all');
+  const failed = new Set(SOURCES.filter((s) => all || simulateFail.has(s.id)).map((s) => s.id));
+  if (failed.size === 0) return data;
+  return {
+    ...data,
+    sources: data.sources.map((s) => (failed.has(s.id) ? { ...s, ok: false, count: 0, error: 'Имитация недоступности (simulateFail)' } : s)),
+    items: data.items.filter((it) => !failed.has(it.sourceId)),
+  };
+}
+
 let cache: { at: number; data: NewsResponse } | null = null;
+let inFlight: Promise<NewsResponse> | null = null;
+
+/** Один общий запрос к лентам, даже если одновременно пришло много обращений. */
+function refreshShared(): Promise<NewsResponse> {
+  if (!inFlight) {
+    inFlight = fetchAllNews()
+      .then((data) => {
+        // Кэшируем только ответы, где хотя бы один источник доступен.
+        if (data.sources.some((s) => s.ok)) cache = { at: Date.now(), data };
+        return data;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+  }
+  return inFlight;
+}
 
 export async function getNews(opts: { refresh?: boolean; simulateFail?: Set<string> } = {}): Promise<NewsResponse> {
   const now = Date.now();
-  const simulate = opts.simulateFail && opts.simulateFail.size > 0;
-  if (!simulate && cache) {
-    const fresh = now - cache.at < CACHE_TTL_MS;
-    const forceAllowed = now - cache.at > FORCE_REFRESH_MIN_INTERVAL_MS;
-    if (fresh && !(opts.refresh && forceAllowed)) return { ...cache.data, fromCache: true };
+  let data: NewsResponse;
+  if (cache && now - cache.at < CACHE_TTL_MS && !(opts.refresh && now - cache.at > FORCE_REFRESH_MIN_INTERVAL_MS)) {
+    data = { ...cache.data, fromCache: true };
+  } else {
+    data = await refreshShared();
   }
-  const data = await fetchAllNews(opts.simulateFail);
-  // Кэшируем только реальные ответы, где хотя бы один источник доступен.
-  if (!simulate && data.sources.some((s) => s.ok)) cache = { at: now, data };
-  return data;
+  return opts.simulateFail ? applySimulatedFailures(data, opts.simulateFail) : data;
 }
 
 export async function handleNewsRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {

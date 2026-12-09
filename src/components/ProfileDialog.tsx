@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { calcAge, validateBirthDate, zodiacSign, type Profile } from '../lib/profile.ts';
 import { TOPICS, type TopicId } from '../lib/topics.ts';
-import { plural, todayISO } from '../lib/date.ts';
+import { plural } from '../lib/date.ts';
+import { BirthDateInput } from './BirthDateInput.tsx';
 
 interface Props {
   initial: Profile | null;
@@ -71,28 +72,24 @@ export function ProfileDialog({ initial, firstRun, onSave, onClose, onResetAll }
             <input ref={firstInput} className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Например, Анна" autoComplete="given-name" />
           </label>
 
-          <label className="field">
-            <span className="field__label">Дата рождения <span className="req">*</span></span>
-            <input
-              className={`input ${showDateError ? 'input--error' : ''}`}
-              type="date"
+          <div className="field">
+            <label className="field__label" htmlFor="birth-date">Дата рождения <span className="req">*</span></label>
+            <BirthDateInput
+              id="birth-date"
               value={birthDate}
-              min="1900-01-01"
-              max={todayISO()}
-              onChange={(e) => setBirthDate(e.target.value)}
+              onChange={setBirthDate}
               onBlur={() => setTouchedDate(true)}
-              aria-invalid={!!showDateError}
-              aria-describedby="bd-hint"
-              required
+              invalid={!!showDateError}
+              describedBy="bd-hint"
             />
             <span id="bd-hint" className={showDateError ? 'field__error' : 'field__hint'} role={showDateError ? 'alert' : undefined}>
               {showDateError
                 ? dateError
                 : age != null && sign
                   ? <>Вам <b>{age} {plural(age, ['год', 'года', 'лет'])}</b>, знак зодиака — <b>{sign.symbol} {sign.name}</b> ({sign.range})</>
-                  : 'Нужна для расчёта возраста и знака зодиака'}
+                  : 'Наберите цифры (например, 30071992) или нажмите «Выбрать»: год → месяц → день'}
             </span>
-          </label>
+          </div>
 
           <fieldset className="field">
             <legend className="field__label">Интересы <span className="req">*</span> <span className="muted">— влияют на порядок новостей</span></legend>

@@ -2,9 +2,9 @@
  * Продакшен-сервер: отдаёт собранный фронтенд из dist/ и API /api/news.
  * Запуск: npm run build && npm start (Node ≥ 22.18 исполняет .ts напрямую).
  */
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleNewsRequest } from './news.ts';
 
@@ -22,13 +22,32 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-const server = createServer(async (req, res) => {
+const server = createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    console.error(e);
+    if (!res.headersSent) res.statusCode = 500;
+    res.end();
+  });
+});
+
+async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (url.pathname === '/api/news') return handleNewsRequest(req, res);
 
-  // Защита от выхода за пределы dist (path traversal).
-  const requested = normalize(join(DIST, decodeURIComponent(url.pathname)));
-  let file = requested.startsWith(DIST) ? requested : join(DIST, 'index.html');
+  // Битый %-код в адресе раньше ронял процесс (исключение в async-обработчике).
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    res.statusCode = 400;
+    res.end('Bad Request');
+    return;
+  }
+  // Защита от выхода за пределы dist (path traversal). Сравнение с разделителем,
+  // иначе соседняя папка «dist-secret» тоже прошла бы проверку startsWith(DIST).
+  const requested = normalize(join(DIST, pathname));
+  const inside = requested === DIST || requested.startsWith(DIST + sep);
+  let file = inside ? requested : join(DIST, 'index.html');
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
   } catch {
@@ -42,7 +61,7 @@ const server = createServer(async (req, res) => {
     res.statusCode = 500;
     res.end('Сначала соберите фронтенд: npm run build');
   }
-});
+}
 
 server.listen(PORT, () => {
   console.log(`Мой день: http://localhost:${PORT}`);

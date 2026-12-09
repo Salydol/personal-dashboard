@@ -4,6 +4,7 @@ import { todayISO, type ISODate } from './lib/date.ts';
 import { agePrior, calcAge, zodiacSign, type Profile } from './lib/profile.ts';
 import type { Habit, HabitLog } from './lib/habits.ts';
 import type { DayFun } from './lib/fun.ts';
+import { normalizeFun, normalizeHabitLog, normalizeHabits, normalizeProfile, normalizeSettings, type Settings } from './lib/normalize.ts';
 import {
   initialAdaptState, normalizeAdaptState, recordInterestChange, recordOpen, resetAdaptation, toggleVote,
   type AdaptState, type Signal,
@@ -20,24 +21,15 @@ import { NewsTile } from './components/NewsTile.tsx';
 import { AdaptationTile } from './components/AdaptationTile.tsx';
 import { Toasts, type Toast } from './components/Toasts.tsx';
 
-export interface Settings {
-  useAgePrior: boolean;
-}
-
-function normalizeProfile(raw: unknown): Profile | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const p = raw as Profile;
-  if (typeof p.birthDate !== 'string' || !Array.isArray(p.interests)) return null;
-  return { name: typeof p.name === 'string' ? p.name : '', birthDate: p.birthDate, interests: p.interests };
-}
+export type { Settings };
 
 export default function App() {
   const [profile, setProfile] = usePersistentState<Profile | null>(KEYS.profile, null, normalizeProfile);
-  const [habits, setHabits] = usePersistentState<Habit[]>(KEYS.habits, [], (r) => (Array.isArray(r) ? (r as Habit[]) : []));
-  const [habitLog, setHabitLog] = usePersistentState<HabitLog>(KEYS.habitLog, {}, (r) => (r && typeof r === 'object' ? (r as HabitLog) : {}));
-  const [fun, setFun] = usePersistentState<Record<ISODate, DayFun>>(KEYS.fun, {}, (r) => (r && typeof r === 'object' ? (r as Record<ISODate, DayFun>) : {}));
+  const [habits, setHabits] = usePersistentState<Habit[]>(KEYS.habits, [], normalizeHabits);
+  const [habitLog, setHabitLog] = usePersistentState<HabitLog>(KEYS.habitLog, {}, normalizeHabitLog);
+  const [fun, setFun] = usePersistentState<Record<ISODate, DayFun>>(KEYS.fun, {}, normalizeFun);
   const [adapt, setAdapt] = usePersistentState<AdaptState>(KEYS.adaptation, initialAdaptState(), normalizeAdaptState);
-  const [settings, setSettings] = usePersistentState<Settings>(KEYS.settings, { useAgePrior: true });
+  const [settings, setSettings] = usePersistentState<Settings>(KEYS.settings, { useAgePrior: true }, normalizeSettings);
 
   // «Сегодня» обновляется, если вкладка открыта через полночь.
   const [today, setToday] = useState(todayISO());
@@ -127,11 +119,12 @@ export default function App() {
 
   return (
     <div className="app">
+      <div className="app__page" inert={needsProfile || profileOpen}>
       <Header profile={profile} age={age} sign={sign} today={today} onEditProfile={() => setProfileOpen(true)} />
       <DayBar selected={selectedDate} today={today} onChange={setSelectedDate} />
       {storageWarning && <div className="banner banner--warn" role="alert">{storageWarning}</div>}
 
-      <main className="grid" inert={needsProfile || profileOpen}>
+      <main className="grid">
         <DayTile area="day" day={selectedDate} today={today} profile={profile} sign={sign} onCreateProfile={() => setProfileOpen(true)} />
         <CalendarTile area="cal" selected={selectedDate} today={today} onSelect={setSelectedDate} habits={habits} log={habitLog} fun={fun} birthDate={profile?.birthDate ?? null} />
         <HabitsTile
@@ -145,7 +138,6 @@ export default function App() {
           onSelectDay={setSelectedDate}
           pushToast={pushToast}
         />
-        <FunTile area="fun" day={selectedDate} today={today} fun={fun} setFun={setFun} onGoToday={() => setSelectedDate(today)} />
         <NewsTile
           area="news"
           news={news}
@@ -156,6 +148,9 @@ export default function App() {
           onOpen={onOpen}
           onEditInterests={() => setProfileOpen(true)}
         />
+        {/* Боковая колонка: на широком экране Таро и «Как подбираются новости» идут друг под другом рядом с лентой. */}
+        <div className="side">
+        <FunTile area="fun" day={selectedDate} today={today} fun={fun} setFun={setFun} onGoToday={() => setSelectedDate(today)} />
         <AdaptationTile
           area="adapt"
           profile={profile}
@@ -167,6 +162,7 @@ export default function App() {
           onEditInterests={() => setProfileOpen(true)}
           onReset={onResetAdaptation}
         />
+        </div>
       </main>
 
       <footer className="footer">
@@ -176,6 +172,7 @@ export default function App() {
         </p>
         <p>Данные хранятся только в этом браузере (localStorage).</p>
       </footer>
+      </div>
 
       {(needsProfile || profileOpen) && (
         <ProfileDialog

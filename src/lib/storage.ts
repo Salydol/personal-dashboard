@@ -52,13 +52,35 @@ export function usePersistentState<T>(key: string, initial: T, normalize?: (raw:
     return normalize ? normalize(raw) : (raw as T);
   });
   const first = useRef(true);
+  // Значение, пришедшее из другой вкладки: его не нужно записывать обратно.
+  const incoming = useRef<{ v: T } | null>(null);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
+    if (incoming.current && incoming.current.v === value) {
+      incoming.current = null;
+      return;
+    }
     writeJSON(key, value);
   }, [key, value]);
+  // Синхронизация между вкладками: без неё вкладки молча перезаписывали изменения друг друга.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== key) return;
+      try {
+        const next = e.newValue == null ? initial : normalize ? normalize(JSON.parse(e.newValue)) : (JSON.parse(e.newValue) as T);
+        incoming.current = { v: next };
+        setValue(next);
+      } catch {
+        /* битые данные из другой вкладки игнорируем */
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+    // initial и normalize — стабильные значения по смыслу; подписываемся один раз на ключ.
+  }, [key]);
   const set = useCallback((v: T | ((prev: T) => T)) => setValue(v), []);
   return [value, set] as const;
 }

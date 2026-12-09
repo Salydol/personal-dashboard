@@ -13,6 +13,7 @@ export const MAX_AGE = 120;
 /** Проверка даты рождения. Возвращает текст ошибки или null, если всё в порядке. */
 export function validateBirthDate(value: string, today: Date = new Date()): string | null {
   if (!value) return 'Укажите дату рождения';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'Введите дату полностью: ДД.ММ.ГГГГ';
   const d = parseISODate(value);
   if (!d) return 'Такой даты не существует — проверьте день и месяц';
   const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());

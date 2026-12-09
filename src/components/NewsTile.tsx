@@ -223,6 +223,12 @@ export function NewsTile({ area, news, ranked, profile, adapt, onVote, onOpen, o
           {Object.keys(adapt.opens).length > 0 && <span className="pill">👁 {Object.keys(adapt.opens).length} прочитано</span>}
           <span className="pill">🕒 свежесть</span>
           <span className="pill">🔀 разнообразие источников</span>
+          <button
+            className="pill pill--btn"
+            onClick={() => document.getElementById('tile-adapt')?.closest('section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            🧭 подробнее о подборке
+          </button>
         </div>
 
         <div className="filters" role="tablist" aria-label="Фильтр по темам">

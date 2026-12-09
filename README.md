@@ -263,7 +263,7 @@ src/components/    плитки (Tile), шапка, окно профиля, в�
 
 Проект сделан в одной сессии Claude Code (модель Claude Opus 5.5, приложение Claude Desktop, вкладка Code).
 
-- Экспорт диалога: [`docs/ai-history/`](docs/ai-history/) — см. README в этой папке.
+- Читаемая история: [`docs/ai-history/`](docs/ai-history/) — [основной диалог](docs/ai-history/01-session-claude-code.md) (сообщения, ответы, вызовы инструментов и их результаты) и [работа агента-тестировщика](docs/ai-history/02-qa-agent.md); порядок и краткое содержание — в [README папки](docs/ai-history/README.md).
 - Диалог один; порядок — хронологический в файле.
 
 ---
